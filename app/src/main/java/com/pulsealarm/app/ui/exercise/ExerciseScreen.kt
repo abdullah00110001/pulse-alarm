@@ -42,11 +42,16 @@ fun ExerciseScreen(
 ) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as PulseAlarmApp
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleOwner = LocalLifecycleOwner.current
     var hasCamera by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+        )
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> hasCamera = granted }
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> hasCamera = granted }
 
     LaunchedEffect(Unit) { if (!hasCamera) launcher.launch(Manifest.permission.CAMERA) }
 
@@ -60,14 +65,16 @@ fun ExerciseScreen(
         if (!completed && reps >= requiredReps) {
             completed = true
             val sec = ((System.currentTimeMillis() - startMs) / 1000).toInt()
-            // Save event
             scope.launch {
                 app.alarmEventRepository.insert(
                     AlarmEventEntity(
                         alarmId = alarmId,
-                        scheduledAt = startMs, ringAt = startMs, startAt = startMs,
+                        scheduledAt = startMs,
+                        ringAt = startMs,
+                        startAt = startMs,
                         finishAt = System.currentTimeMillis(),
-                        repsDone = reps, repsRequired = requiredReps,
+                        repsDone = reps,
+                        repsRequired = requiredReps,
                         exerciseType = exercise.name,
                         result = "COMPLETED",
                         formScore = poseUpdate?.formScore ?: 100
@@ -91,7 +98,10 @@ fun ExerciseScreen(
                 Spacer(Modifier.height(24.dp))
                 Button(
                     onClick = { launcher.launch(Manifest.permission.CAMERA) },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentAmber, contentColor = AccentText)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AccentAmber,
+                        contentColor = AccentText
+                    )
                 ) { Text("Allow camera") }
             }
             return@Box
@@ -104,16 +114,22 @@ fun ExerciseScreen(
                 val fut = ProcessCameraProvider.getInstance(c)
                 fut.addListener({
                     val provider = fut.get()
-                    val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                    val preview = Preview.Builder().build().also {
+                        it.setSurfaceProvider(previewView.surfaceProvider)
+                    }
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
-                    analysis.setAnalyzer(ContextCompat.getMainExecutor(c), PoseAnalyzer(exercise) { poseUpdate = it })
-                    // Push-up needs side view → back camera. Squat better front.
+                    analysis.setAnalyzer(
+                        ContextCompat.getMainExecutor(c),
+                        PoseAnalyzer(exercise) { poseUpdate = it }
+                    )
                     val selector = if (exercise == ExerciseType.PUSHUP)
-                        CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                        CameraSelector.DEFAULT_BACK_CAMERA
+                    else
+                        CameraSelector.DEFAULT_FRONT_CAMERA
                     provider.unbindAll()
-                    provider.bindToLifecycle(lifecycle, selector, preview, analysis)
+                    provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
                 }, ContextCompat.getMainExecutor(c))
                 previewView
             }
@@ -128,16 +144,22 @@ fun ExerciseScreen(
         }
 
         Column(
-            Modifier.align(Alignment.TopCenter).padding(top = 80.dp)
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 80.dp)
                 .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "${if (exercise == ExerciseType.PUSHUP) "Push-ups" else "Squats"}: ${poseUpdate?.reps ?: 0} / $requiredReps",
-                color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold
+                text = "${if (exercise == ExerciseType.PUSHUP) "Push-ups" else "Squats"}: ${poseUpdate?.reps ?: 0} / $requiredReps",
+                color = TextPrimary,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold
             )
-            poseUpdate?.formMessage?.let { Text(it, color = Danger, fontSize = 14.sp) }
+            poseUpdate?.formMessage?.let {
+                Text(it, color = Danger, fontSize = 14.sp)
+            }
         }
     }
 }

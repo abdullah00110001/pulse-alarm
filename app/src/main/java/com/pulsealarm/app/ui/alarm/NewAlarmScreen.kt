@@ -3,23 +3,24 @@ package com.pulsealarm.app.ui.alarm
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.pulsealarm.app.PulseAlarmApp
 import com.pulsealarm.app.data.local.entity.AlarmEntity
 import com.pulsealarm.app.domain.alarm.AlarmScheduler
 import com.pulsealarm.app.service.AlarmRingService
 import com.pulsealarm.app.ui.theme.*
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 
 private val DAY_LABELS = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
@@ -36,9 +37,15 @@ fun NewAlarmScreen(onSaved: () -> Unit) {
     var name by remember { mutableStateOf("Wake Up!") }
     var exercise by remember { mutableStateOf("PUSHUP") }
     var reps by remember { mutableStateOf(20) }
-    var daysMask by remember { mutableStateOf(0b1111111) }  // all days
+    var daysMask by remember { mutableStateOf(0b1111111) }
 
-    Column(Modifier.fillMaxSize().background(BgDark).padding(24.dp).verticalScroll(rememberScrollState())) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(BgDark)
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp)
+    ) {
         Spacer(Modifier.height(24.dp))
         Text("New Alarm", color = CreamHeading, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(24.dp))
@@ -51,20 +58,33 @@ fun NewAlarmScreen(onSaved: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
 
-        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Alarm name") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Alarm name") },
+            modifier = Modifier.fillMaxWidth()
+        )
         Spacer(Modifier.height(16.dp))
 
         Text("Exercise", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val isPush = exercise == "PUSHUP"
-            Button(onClick = { exercise = "PUSHUP" }, colors = ButtonDefaults.buttonColors(
-                containerColor = if (isPush) AccentAmber else SurfaceDark,
-                contentColor = if (isPush) AccentText else TextPrimary
-            ), shape = RoundedCornerShape(12.dp)) { Text("Push-ups") }
-            Button(onClick = { exercise = "SQUAT" }, colors = ButtonDefaults.buttonColors(
-                containerColor = if (!isPush) AccentAmber else SurfaceDark,
-                contentColor = if (!isPush) AccentText else TextPrimary
-            ), shape = RoundedCornerShape(12.dp)) { Text("Squats") }
+            Button(
+                onClick = { exercise = "PUSHUP" },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isPush) AccentAmber else SurfaceDark,
+                    contentColor = if (isPush) AccentText else TextPrimary
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Push-ups") }
+            Button(
+                onClick = { exercise = "SQUAT" },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (!isPush) AccentAmber else SurfaceDark,
+                    contentColor = if (!isPush) AccentText else TextPrimary
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) { Text("Squats") }
         }
         Spacer(Modifier.height(16.dp))
 
@@ -99,17 +119,20 @@ fun NewAlarmScreen(onSaved: () -> Unit) {
         Spacer(Modifier.height(24.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = {
-                // Test Now — skip scheduling, start service directly
-                val svc = Intent(ctx, AlarmRingService::class.java).apply {
-                    action = AlarmRingService.ACTION_START
-                    putExtra("alarmId", 0L)
-                    putExtra("exercise", exercise)
-                    putExtra("reps", reps)
-                    putExtra("name", name)
-                }
-                ContextCompat.startForegroundService(ctx, svc)
-            }, modifier = Modifier.weight(1f)) { Text("Test Now") }
+            OutlinedButton(
+                onClick = {
+                    val svc = Intent(ctx, AlarmRingService::class.java).apply {
+                        action = AlarmRingService.ACTION_START
+                        putExtra("alarmId", 0L)
+                        putExtra("exercise", exercise)
+                        putExtra("reps", reps)
+                        putExtra("name", name)
+                    }
+                    ContextCompat.startForegroundService(ctx, svc)
+                },
+                modifier = Modifier.weight(1f)
+            ) { Text("Test Now") }
+
             Button(
                 onClick = {
                     scope.launch {
