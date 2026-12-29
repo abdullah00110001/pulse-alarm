@@ -17,20 +17,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
 
-      - name: Grant execute permission
-        run: chmod +x gradlew || true
-
-      - name: Build with Gradle (wrapper-less fallback)
+      - name: Build with Gradle
         run: |
-          if [ -f ./gradlew ] && grep -q "GradleWrapperMain" ./gradlew 2>/dev/null; then
-            ./gradlew assembleDebug
-          else
-            gradle wrapper --gradle-version 8.7
-            ./gradlew assembleDebug
-          fi
+          gradle wrapper --gradle-version 8.7
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
