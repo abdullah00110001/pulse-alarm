@@ -11,7 +11,16 @@ import com.pulsealarm.app.receiver.AlarmReceiver
 object AlarmScheduler {
     private const val REQ = 1000
 
-    private fun pendingIntent(ctx: Context, alarmId: Long, hour: Int, minute: Int, exercise: String, reps: Int, name: String): PendingIntent {
+    private fun pendingIntent(
+        ctx: Context,
+        alarmId: Long,
+        hour: Int,
+        minute: Int,
+        exercise: String,
+        reps: Int,
+        name: String
+    ): PendingIntent {
+        val requestCode = REQ + alarmId.toInt()
         val intent = Intent(ctx, AlarmReceiver::class.java).apply {
             action = "com.pulsealarm.app.ACTION_ALARM"
             putExtra("alarmId", alarmId)
@@ -20,10 +29,11 @@ object AlarmScheduler {
             putExtra("exercise", exercise)
             putExtra("reps", reps)
             putExtra("name", name)
-            requestCode = REQ + alarmId.toInt()
         }
         return PendingIntent.getBroadcast(
-            ctx, REQ + alarmId.toInt(), intent,
+            ctx,
+            requestCode,
+            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
@@ -32,7 +42,10 @@ object AlarmScheduler {
         if (!alarm.enabled) return
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val triggerAt = NextAlarmCalculator.nextTrigger(alarm.hour, alarm.minute, alarm.repeatDaysMask)
-        val pi = pendingIntent(ctx, alarm.id, alarm.hour, alarm.minute, alarm.exerciseType, alarm.requiredReps, alarm.name)
+        val pi = pendingIntent(
+            ctx, alarm.id, alarm.hour, alarm.minute,
+            alarm.exerciseType, alarm.requiredReps, alarm.name
+        )
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
@@ -44,8 +57,15 @@ object AlarmScheduler {
         }
     }
 
-    /** Called after alarm fires — schedule next occurrence for repeat days. */
-    fun rescheduleAfterFire(ctx: Context, alarmId: Long, hour: Int, minute: Int, exercise: String, reps: Int, name: String) {
+    fun rescheduleAfterFire(
+        ctx: Context,
+        alarmId: Long,
+        hour: Int,
+        minute: Int,
+        exercise: String,
+        reps: Int,
+        name: String
+    ) {
         val now = System.currentTimeMillis() + 1000
         val triggerAt = NextAlarmCalculator.nextTrigger(hour, minute, 0b1111111, now)
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -57,7 +77,10 @@ object AlarmScheduler {
 
     fun cancel(ctx: Context, alarm: AlarmEntity) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = pendingIntent(ctx, alarm.id, alarm.hour, alarm.minute, alarm.exerciseType, alarm.requiredReps, alarm.name)
+        val pi = pendingIntent(
+            ctx, alarm.id, alarm.hour, alarm.minute,
+            alarm.exerciseType, alarm.requiredReps, alarm.name
+        )
         am.cancel(pi)
     }
 }
