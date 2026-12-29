@@ -1,6 +1,5 @@
 package com.pulsealarm.app.ui.exercise
 
-import android.graphics.PointF
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mlkit.vision.common.InputImage
@@ -63,18 +62,23 @@ class PoseAnalyzer(
     private fun toPoseFrame(pose: Pose, w: Int, h: Int): PoseFrame? {
         val points = pose.allPoseLandmarks
         if (points.size < 33) return null
+
         val landmarks = points.map { p ->
+            val pos3D = runCatching { p.position3D }.getOrNull()
+            val z = pos3D?.z ?: 0f
             PoseLandmark(
                 x = p.position.x / w,
                 y = p.position.y / h,
-                z = p.position.z,
+                z = z,
                 visibility = p.inFrameLikelihood
             )
         }
+
         return PoseFrame(
             landmarks = landmarks,
             timestampMs = System.currentTimeMillis(),
-            imageWidth = w, imageHeight = h
+            imageWidth = w,
+            imageHeight = h
         )
     }
 }
