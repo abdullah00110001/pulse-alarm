@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Pulse Alarm</string>
+    <string name="onboarding_title_1">আর ঘুমিয়ে থাকবেন না</string>
+    <string name="onboarding_body_1">অ্যালার্ম বন্ধ হবে শুধু পুশ-আপ বা স্কোয়াট শেষ হলে</string>
+    <string name="onboarding_title_2">পুশ-আপেই বন্ধ</string>
+    <string name="onboarding_body_2">ক্যামেরা প্রতিটি রেপ গুনবে, ফাঁকি নয়</string>
+    <string name="onboarding_title_3">অ্যালার্ম ও রেপ সেট করুন</string>
+    <string name="onboarding_body_3">পুশ-আপ বা স্কোয়াট বেছে নিন, সংখ্যা ঠিক করুন</string>
+    <string name="onboarding_title_4">প্রগ্রেস দেখুন</string>
+    <string name="onboarding_body_4">ডিসিপ্লিন স্কোর, স্ট্রিক, রেপ, সকাল</string>
+</resources>
