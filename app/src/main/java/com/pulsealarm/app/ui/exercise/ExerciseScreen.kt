@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -45,8 +44,8 @@ fun ExerciseScreen(
     var hasCamera by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
-    // পুশ-আপ = Back camera (সাইড ভিউয়ের জন্য)। স্কোয়াট = Front camera।
-    var useBack by remember { mutableStateOf(exercise == ExerciseType.PUSHUP) }
+    // দুই ক্যামেরা — ইউজার স্যুইচ করতে পারবে
+    var useBack by remember { mutableStateOf(false) }
     var poseUpdate by remember { mutableStateOf<PoseUpdate?>(null) }
     var completed by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> hasCamera = granted }
@@ -75,7 +74,7 @@ fun ExerciseScreen(
             Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Camera permission needed", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
-                Text("Allow camera access to count your reps.", color = TextMuted, textAlign = TextAlign.Center)
+                Text("Allow camera access to count your reps.", color = TextMuted)
                 Spacer(Modifier.height(24.dp))
                 Button(onClick = { launcher.launch(Manifest.permission.CAMERA) },
                     colors = ButtonDefaults.buttonColors(containerColor = AccentAmber, contentColor = AccentText)) { Text("Allow camera") }
@@ -87,7 +86,6 @@ fun ExerciseScreen(
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { c ->
-                    // FILL_CENTER — ছবির মতো ফুল স্ক্রিন, স্কেলিটন ১:১ মিলবে
                     val previewView = PreviewView(c).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
                     val fut = ProcessCameraProvider.getInstance(c)
                     fut.addListener({
@@ -95,8 +93,8 @@ fun ExerciseScreen(
                         val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
                         val analysis = ImageAnalysis.Builder()
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                .setTargetResolution(android.util.Size(640, 480))
-                                .build()
+                            .setTargetResolution(android.util.Size(640, 480))
+                            .build()
                         analysis.setAnalyzer(ContextCompat.getMainExecutor(c), PoseAnalyzer(exercise) { poseUpdate = it })
                         val selector = if (useBack) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
                         provider.unbindAll()
@@ -107,14 +105,12 @@ fun ExerciseScreen(
             )
         }
 
-        // Overlay
         poseUpdate?.frame?.let { frame ->
             SkeletonOverlay(frame = frame,
                 formState = poseUpdate?.formState ?: FormState.NORMAL,
-                mirror = !useBack)  // ফ্রন্টে আয়না, ব্যাকে নরমাল
+                mirror = !useBack)
         }
 
-        // Counter + message
         Column(
             Modifier.align(Alignment.TopCenter).padding(top = 70.dp)
                 .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
@@ -130,15 +126,21 @@ fun ExerciseScreen(
             }
         }
 
-        // সাইড ভিউ গাইড
-        Text("Place phone on floor • side view • 2-3 m away",
-            color = TextMuted, fontSize = 12.sp,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp))
-
-        // ক্যামেরা স্যুইচ
-        Button(onClick = { useBack = !useBack },
+        Button(
+            onClick = { useBack = !useBack },
             modifier = Modifier.align(Alignment.BottomStart).padding(24.dp).height(48.dp),
             colors = ButtonDefaults.buttonColors(containerColor = SurfaceDark, contentColor = TextPrimary),
-            shape = RoundedCornerShape(12.dp)) { Text(if (useBack) "🔄 Front" else "🔄 Back", fontSize = 13.sp) }
+            shape = RoundedCornerShape(12.dp)
+        ) { Text(if (useBack) "🔄 Front" else "🔄 Back", fontSize = 13.sp) }
+
+        Button(
+            onClick = {
+                val cur = poseUpdate
+                if (cur != null) poseUpdate = cur.copy(reps = cur.reps + 1)
+            },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).height(48.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = AccentAmber, contentColor = AccentText),
+            shape = RoundedCornerShape(12.dp)
+        ) { Text("+1 rep", fontWeight = FontWeight.Bold) }
     }
 }
