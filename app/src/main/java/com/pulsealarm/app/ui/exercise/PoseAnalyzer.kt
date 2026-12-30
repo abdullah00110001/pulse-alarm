@@ -7,71 +7,67 @@ import com.google.mlkit.vision.pose.Pose
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import com.pulsealarm.app.domain.model.ExerciseType
+import com.pulsealarm.app.domain.model.SetupState
+import com.pulsealarm.app.domain.model.ViewMode
 import com.pulsealarm.app.domain.pose.*
 import com.pulsealarm.app.domain.rep.FormEvaluator
 import com.pulsealarm.app.domain.rep.FormState
 import com.pulsealarm.app.domain.rep.RepCounter
+import com.pulsealarm.app.domain.rep.RepThresholds
 
 class PoseAnalyzer(
-    private val exercise: ExerciseType,
+    exercise: ExerciseType,
+    initialView: ViewMode,
     private val onUpdate: (PoseUpdate) -> Unit
 ) : ImageAnalysis.Analyzer {
-
     private val detector = PoseDetection.getClient(
-        PoseDetectorOptions.Builder()
-            .setDetectorMode(PoseDetectorOptions.STREAM_MODE)
-            .build()
+        PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE).build()
     )
-
-    private val median = PoseMedianFilter(3)
-    private val oneEuro = PoseSmoother(minCutoff = 1.5f, beta = 0.01f)
-    private val counter = RepCounter(exercise)
+    private val smoother = PoseSmoother(minCutoff = 1.5f, beta = 0.01f)
+    private val counter = RepCounter(exercise, initialView)
     private val form = FormEvaluator()
+    private var lastTs = 0L; private val minGap = 40L
+    private var framesSeen = 0
 
-    private var lastProcessedTs = 0L
-    private val minFrameGapMs = 40L  // ~25 fps max
+    fun updateView(v: ViewMode) = counter.updateView(v)
+    fun updateThresholds(t: RepThresholds) = counter.updateThresholds(t)
+    fun resetCounter() = counter.reset()
 
     override fun analyze(image: ImageProxy) {
         val now = System.currentTimeMillis()
-        if (now - lastProcessedTs < minFrameGapMs) { image.close(); return }
-        lastProcessedTs = now
+        if (now - lastTs < minGap) { image.close(); return }
+        lastTs = now
+        val media = image.image ?: run { image.close(); return }
+        val input = InputImage.fromMediaImage(media, image.imageInfo.rotationDegrees)
 
-        val mediaImage = image.image ?: run { image.close(); return }
-        val input = InputImage.fromMediaImage(mediaImage, image.imageInfo.rotationDegrees)
+        detector.process(input).addOnSuccessListener { pose ->
+            val raw = toPoseFrame(pose, image.width, image.height) ?: return@addOnSuccessListener
+            val smooth = smoother.smooth(raw)
+            framesSeen++
 
-        detector.process(input)
-            .addOnSuccessListener { pose ->
-                val raw = toPoseFrame(pose, image.width, image.height) ?: return@addOnSuccessListener
-                val med = median.filter(raw)       // Step 1: spike removal
-                val smooth = oneEuro.smooth(med)   // Step 2: one-euro
+            val detectedView = SetupChecker.detectView(smooth)
+            val setupState = SetupChecker.checkSetup(smooth, detectedView)
 
-                val delta = counter.onFrame(smooth)
-                form.onFrame(counter.formState != FormState.BAD)
+            val counted = counter.onFrame(smooth)
+            form.onFrame(counter.formState != FormState.BAD)
 
-                onUpdate(
-                    PoseUpdate(
-                        frame = smooth,
-                        reps = counter.reps,
-                        lastDelta = delta,
-                        angle = counter.currentAngle,
-                        formState = counter.formState,
-                        formMessage = counter.formMessage,
-                        formScore = form.score()
-                    )
-                )
-            }
-            .addOnCompleteListener { image.close() }
+            onUpdate(PoseUpdate(
+                frame = smooth, reps = counter.reps, counted = counted,
+                angle = counter.currentAngle, formState = counter.formState,
+                formMessage = counter.formMessage, formScore = form.score(),
+                setupState = setupState, detectedView = detectedView,
+                isInactive = counter.isInactive
+            ))
+        }.addOnCompleteListener { image.close() }
     }
 
     private fun toPoseFrame(pose: Pose, w: Int, h: Int): PoseFrame? {
-        val points = pose.allPoseLandmarks
-        if (points.size < 33) return null
-        val landmarks = points.map { p ->
-            val pos3D = runCatching { p.position3D }.getOrNull()
+        val pts = pose.allPoseLandmarks
+        if (pts.size < 33) return null
+        val landmarks = pts.map { p ->
             PoseLandmark(
-                x = p.position.x / w,
-                y = p.position.y / h,
-                z = pos3D?.z ?: 0f,
+                x = p.position.x / w, y = p.position.y / h,
+                z = runCatching { p.position3D.z }.getOrDefault(0f),
                 visibility = p.inFrameLikelihood
             )
         }
@@ -80,11 +76,10 @@ class PoseAnalyzer(
 }
 
 data class PoseUpdate(
-    val frame: PoseFrame,
-    val reps: Int,
-    val lastDelta: Int,
-    val angle: Float,
-    val formState: FormState,
-    val formMessage: String?,
-    val formScore: Int
+    val frame: PoseFrame, val reps: Int, val counted: Boolean,
+    val angle: Float, val formState: FormState,
+    val formMessage: String?, val formScore: Int,
+    val setupState: SetupState = SetupState.CHECKING,
+    val detectedView: ViewMode = ViewMode.UNKNOWN,
+    val isInactive: Boolean = false
 )
