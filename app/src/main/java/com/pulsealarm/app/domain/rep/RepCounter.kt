@@ -59,6 +59,7 @@ class RepCounter(
         return when (view) {
             ViewMode.SIDE  -> processSide(frame)
             ViewMode.FRONT -> processFront(frame)
+            ViewMode.UNKNOWN -> processSide(frame)
         }
     }
 
