@@ -94,7 +94,9 @@ fun ExerciseScreen(
                         val provider = fut.get()
                         val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
                         val analysis = ImageAnalysis.Builder()
-                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                .setTargetResolution(android.util.Size(640, 480))
+                                .build()
                         analysis.setAnalyzer(ContextCompat.getMainExecutor(c), PoseAnalyzer(exercise) { poseUpdate = it })
                         val selector = if (useBack) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
                         provider.unbindAll()

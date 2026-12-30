@@ -1,15 +1,11 @@
 package com.pulsealarm.app.domain.pose
 
-/**
- * One captured frame with 33 landmarks (ML Kit Pose index order).
- */
 data class PoseFrame(
     val landmarks: List<PoseLandmark>,
     val timestampMs: Long,
     val imageWidth: Int,
     val imageHeight: Int
 ) {
-    // Common indices in ML Kit Pose
     companion object {
         const val LEFT_SHOULDER = 11
         const val RIGHT_SHOULDER = 12
@@ -27,6 +23,10 @@ data class PoseFrame(
 
     fun lm(index: Int): PoseLandmark = landmarks[index]
 
-    fun hasVisible(vararg indices: Int, minVis: Float = 0.6f): Boolean =
+    fun hasVisible(vararg indices: Int, minVis: Float = 0.5f): Boolean =
         indices.all { landmarks[it].isVisible(minVis) }
+
+    /** average visibility of selected joint group */
+    fun avgVis(vararg indices: Int): Float =
+        indices.map { landmarks[it].visibility }.average().toFloat()
 }
