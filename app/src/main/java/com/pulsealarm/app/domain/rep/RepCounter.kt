@@ -4,6 +4,8 @@ import com.pulsealarm.app.core.util.AngleMath
 import com.pulsealarm.app.domain.model.ExerciseType
 import com.pulsealarm.app.domain.pose.PoseFrame
 
+enum class FormState { PERFECT, NORMAL, BAD }
+
 class RepCounter(
     val exercise: ExerciseType,
     private val thresholds: RepThresholds = RepThresholdsTable.forExercise(exercise)
@@ -14,39 +16,65 @@ class RepCounter(
 
     var reps: Int = 0; private set
     var currentAngle: Float = 0f; private set
-    var lastFormOk: Boolean = true; private set
-    var lastFormMessage: String? = null; private set
+    var formState: FormState = FormState.NORMAL; private set
+    var formMessage: String? = null; private set
 
     fun reset() {
         state = State.WAITING; lastRepAt = 0L; reps = 0
-        currentAngle = 0f; lastFormOk = true; lastFormMessage = null
+        currentAngle = 0f; formState = FormState.NORMAL; formMessage = null
     }
 
     fun onFrame(frame: PoseFrame): Int {
-        // Try LEFT then RIGHT side (whichever visible)
-        val angle = workingAngle(frame, left = true)
-            ?: workingAngle(frame, left = false)
-            ?: run {
-                lastFormMessage = "Show your body"
-                lastFormOk = false
-                return 0
-            }
+        // ১. কনুই/হাঁটুর কোণ বের করা
+        val angleL = workingAngle(frame, true)
+        val angleR = workingAngle(frame, false)
+        val angle = angleL ?: angleR ?: run {
+            formState = FormState.BAD
+            formMessage = "Full body not visible"
+            return 0
+        }
         currentAngle = angle
 
-        // Light form check — no blocking
-        lastFormOk = true
-        lastFormMessage = null
+        // ২. শরীর সোজা কিনা চেক (শুধু পুশ-আপের জন্য)
+        val bodyOk = checkBodyStraight(frame)
+        val isSquat = (exercise == ExerciseType.SQUAT)
 
+        if (!isSquat && !bodyOk) {
+            formState = FormState.BAD
+            formMessage = "Keep body straight!"
+            // শরীর বাঁকা হলে কোনো রেপ গুনবে না, স্টেট রিসেট
+            state = State.WAITING
+            return 0
+        }
+
+        // ৩. রেঞ্জ ও ফর্ম স্টেট নির্ধারণ
+        formState = when {
+            angle < thresholds.downAngle -> FormState.PERFECT
+            angle > thresholds.upAngle -> FormState.NORMAL
+            else -> FormState.NORMAL
+        }
+        formMessage = when (formState) {
+            FormState.PERFECT -> "Good! Go up"
+            FormState.NORMAL -> "Go lower"
+            FormState.BAD -> "Fix your form"
+        }
+
+        // ৪. স্টেট মেশিন (কঠোর নিয়ম)
         return when (state) {
             State.WAITING -> {
-                if (angle < thresholds.downAngle) state = State.DOWN
+                if (angle < thresholds.downAngle && (isSquat || bodyOk)) {
+                    state = State.DOWN
+                }
                 0
             }
             State.DOWN -> {
                 if (angle > thresholds.upAngle) {
-                    state = State.WAITING
                     val now = frame.timestampMs
-                    if (now - lastRepAt < thresholds.minRepMs) return 0
+                    if (now - lastRepAt < thresholds.minRepMs) {
+                        state = State.WAITING
+                        return 0
+                    }
+                    state = State.WAITING
                     lastRepAt = now
                     reps += 1
                     1
@@ -72,5 +100,23 @@ class RepCounter(
                 AngleMath.angle(f.lm(h), f.lm(k), f.lm(a))
             }
         }
+    }
+
+    private fun checkBodyStraight(f: PoseFrame): Boolean {
+        // কাঁধ-কোমর-গোঁড়ালি কোণ চেক
+        val s = PoseFrame.LEFT_SHOULDER
+        val h = PoseFrame.LEFT_HIP
+        val a = PoseFrame.LEFT_ANKLE
+        if (!f.hasVisible(s, h, a, minVis = 0.5f)) {
+            // যদি গোঁড়ালি না দেখা যায়, কাঁধ-কোমর দিয়ে চেষ্টা
+            if (f.hasVisible(PoseFrame.LEFT_SHOULDER, PoseFrame.LEFT_HIP, minVis = 0.5f)) {
+                // কোমর কাঁধের সমান উচ্চতায় আছে কিনা (অনুভূমিক অবস্থা)
+                val dy = f.lm(PoseFrame.LEFT_HIP).y - f.lm(PoseFrame.LEFT_SHOULDER).y
+                return kotlin.math.abs(dy) < 0.18f
+            }
+            return false
+        }
+        val bodyAngle = AngleMath.angle(f.lm(s), f.lm(h), f.lm(a))
+        return bodyAngle >= thresholds.bodyLineMin
     }
 }

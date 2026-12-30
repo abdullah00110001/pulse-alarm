@@ -8,13 +8,31 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import com.pulsealarm.app.domain.pose.PoseFrame
-import com.pulsealarm.app.domain.pose.SkeletonStyle
+import com.pulsealarm.app.domain.rep.FormState
 import com.pulsealarm.app.ui.theme.AccentAmber
+import com.pulsealarm.app.ui.theme.Danger
+import com.pulsealarm.app.ui.theme.Success
 
 @Composable
-fun SkeletonOverlay(frame: PoseFrame, formOk: Boolean, mirror: Boolean = true) {
-    val lineColor = AccentAmber              // সবসময় কমলা
-    val glow = lineColor.copy(alpha = 0.30f)
+fun SkeletonOverlay(frame: PoseFrame, formState: FormState, mirror: Boolean = false) {
+    val color = when (formState) {
+        FormState.PERFECT -> AccentAmber  // ছবির মতোই গোল্ডেন কমলা
+        FormState.NORMAL  -> AccentAmber
+        FormState.BAD     -> Danger
+    }
+    val glow = color.copy(alpha = 0.25f)
+
+    // শুধু মূল হাড়গুলো (ছবির মতো) — মুখ/আঙুল বাদ
+    val pairs = listOf(
+        11 to 12,  // left shoulder - right shoulder
+        11 to 13, 13 to 15,  // left arm
+        12 to 14, 14 to 16,  // right arm
+        11 to 23, 12 to 24,  // torso
+        23 to 24,            // hips
+        23 to 25, 25 to 27,  // left leg
+        24 to 26, 26 to 28   // right leg
+    )
+    val jointIds = listOf(11,12,13,14,15,16,23,24,25,26,27,28)
 
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
@@ -25,23 +43,25 @@ fun SkeletonOverlay(frame: PoseFrame, formOk: Boolean, mirror: Boolean = true) {
             return Offset(nx * w, lm.y * h)
         }
 
-        // Glow lines
-        SkeletonStyle.PAIRS.forEach { (a, b) ->
+        // 1) Glow lines
+        pairs.forEach { (a, b) ->
             if (frame.landmarks[a].visibility > 0.5f && frame.landmarks[b].visibility > 0.5f) {
                 drawLine(glow, pt(a), pt(b), strokeWidth = 22f, cap = StrokeCap.Round)
             }
         }
-        // Crisp lines
-        SkeletonStyle.PAIRS.forEach { (a, b) ->
+        // 2) Crisp lines
+        pairs.forEach { (a, b) ->
             if (frame.landmarks[a].visibility > 0.5f && frame.landmarks[b].visibility > 0.5f) {
-                drawLine(lineColor, pt(a), pt(b), strokeWidth = 7f, cap = StrokeCap.Round)
+                drawLine(color, pt(a), pt(b), strokeWidth = 6f, cap = StrokeCap.Round)
             }
         }
-        // Joints — white inner + amber outer
-        frame.landmarks.forEachIndexed { i, lm ->
+        // 3) Joints — শুধু মূল জয়েন্টগুলোতে রিং
+        jointIds.forEach { i ->
+            val lm = frame.landmarks[i]
             if (lm.visibility > 0.5f) {
-                drawCircle(Color.White, radius = 12f, center = pt(i))
-                drawCircle(lineColor, radius = 7f, center = pt(i))
+                drawCircle(color.copy(alpha = 0.35f), radius = 14f, center = pt(i))
+                drawCircle(Color(0xFF2A1A00), radius = 10f, center = pt(i))
+                drawCircle(color, radius = 7f, center = pt(i), style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
             }
         }
     }

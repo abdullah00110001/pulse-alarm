@@ -13,18 +13,18 @@ data class RepThresholds(
 object RepThresholdsTable {
     fun forExercise(type: ExerciseType): RepThresholds = when (type) {
         ExerciseType.PUSHUP -> RepThresholds(
-            downAngle = 110f,     // আগে 95° — সহজ
-            upAngle = 145f,       // আগে 155°
-            minRepMs = 600,       // আগে 800ms
-            bodyLineMin = 130f,   // আগে 160° — ঢিলেঢালা
-            minVisibility = 0.5f  // আগে 0.6
+            downAngle = 100f,      // গভীরে যেতে হবে
+            upAngle = 150f,        // পুরোপুরি উঠতে হবে
+            minRepMs = 1200,       // ১.২ সেকেন্ডের কম হলে ফাঁকি
+            bodyLineMin = 160f,    // শরীর সোজা রাখতেই হবে
+            minVisibility = 0.65f
         )
         ExerciseType.SQUAT -> RepThresholds(
-            downAngle = 110f,
-            upAngle = 150f,
-            minRepMs = 600,
+            downAngle = 105f,
+            upAngle = 155f,
+            minRepMs = 1200,
             bodyLineMin = 60f,
-            minVisibility = 0.5f
+            minVisibility = 0.65f
         )
     }
 }

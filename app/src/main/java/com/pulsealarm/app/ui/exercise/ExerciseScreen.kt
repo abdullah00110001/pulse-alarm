@@ -28,6 +28,7 @@ import androidx.core.content.ContextCompat
 import com.pulsealarm.app.PulseAlarmApp
 import com.pulsealarm.app.data.local.entity.AlarmEventEntity
 import com.pulsealarm.app.domain.model.ExerciseType
+import com.pulsealarm.app.domain.rep.FormState
 import com.pulsealarm.app.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -44,8 +45,8 @@ fun ExerciseScreen(
     var hasCamera by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
-    var useFront by remember { mutableStateOf(true) }   // ডিফল্ট ফ্রন্ট
-    var cameraError by remember { mutableStateOf<String?>(null) }
+    // পুশ-আপ = Back camera (সাইড ভিউয়ের জন্য)। স্কোয়াট = Front camera।
+    var useBack by remember { mutableStateOf(exercise == ExerciseType.PUSHUP) }
     var poseUpdate by remember { mutableStateOf<PoseUpdate?>(null) }
     var completed by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> hasCamera = granted }
@@ -82,77 +83,60 @@ fun ExerciseScreen(
             return@Box
         }
 
-        key(useFront) {
+        key(useBack) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { c ->
+                    // FILL_CENTER — ছবির মতো ফুল স্ক্রিন, স্কেলিটন ১:১ মিলবে
                     val previewView = PreviewView(c).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
                     val fut = ProcessCameraProvider.getInstance(c)
                     fut.addListener({
-                        try {
-                            val provider = fut.get()
-                            val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-                            val analysis = ImageAnalysis.Builder()
-                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-                            analysis.setAnalyzer(ContextCompat.getMainExecutor(c), PoseAnalyzer(exercise) { poseUpdate = it })
-
-                            val preferred = if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
-                            val fallback  = if (useFront) CameraSelector.DEFAULT_BACK_CAMERA  else CameraSelector.DEFAULT_FRONT_CAMERA
-                            val selector = try { if (provider.hasCamera(preferred)) preferred else fallback } catch (e: Exception) { fallback }
-
-                            provider.unbindAll()
-                            provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
-                            cameraError = null
-                        } catch (t: Throwable) { cameraError = "Camera failed: ${t.message}" }
+                        val provider = fut.get()
+                        val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                        val analysis = ImageAnalysis.Builder()
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                        analysis.setAnalyzer(ContextCompat.getMainExecutor(c), PoseAnalyzer(exercise) { poseUpdate = it })
+                        val selector = if (useBack) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                        provider.unbindAll()
+                        provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
                     }, ContextCompat.getMainExecutor(c))
                     previewView
                 }
             )
         }
 
-        // স্কেলিটন (ফ্রন্ট ক্যামেরা হলে মিরর)
+        // Overlay
         poseUpdate?.frame?.let { frame ->
-            SkeletonOverlay(frame = frame, formOk = true, mirror = useFront)
+            SkeletonOverlay(frame = frame,
+                formState = poseUpdate?.formState ?: FormState.NORMAL,
+                mirror = !useBack)  // ফ্রন্টে আয়না, ব্যাকে নরমাল
         }
 
-        // বড় কাউন্টার
+        // Counter + message
         Column(
             Modifier.align(Alignment.TopCenter).padding(top = 70.dp)
                 .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                "${if (exercise == ExerciseType.PUSHUP) "Push-ups" else "Squats"}: ${poseUpdate?.reps ?: 0} / $requiredReps",
-                color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold
-            )
-            poseUpdate?.formMessage?.let { Text(it, color = TextMuted, fontSize = 13.sp) }
+            Text("${if (exercise == ExerciseType.PUSHUP) "Push-ups" else "Squats"}: ${poseUpdate?.reps ?: 0} / $requiredReps",
+                color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            poseUpdate?.formMessage?.let {
+                Text(it, color = when (poseUpdate?.formState) {
+                    FormState.PERFECT -> Success; FormState.NORMAL -> AccentAmber; else -> Danger
+                }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
 
-        // নিচের বামে ক্যামেরা স্যুইচ বাটন
-        Button(
-            onClick = { useFront = !useFront },
+        // সাইড ভিউ গাইড
+        Text("Place phone on floor • side view • 2-3 m away",
+            color = TextMuted, fontSize = 12.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp))
+
+        // ক্যামেরা স্যুইচ
+        Button(onClick = { useBack = !useBack },
             modifier = Modifier.align(Alignment.BottomStart).padding(24.dp).height(48.dp),
             colors = ButtonDefaults.buttonColors(containerColor = SurfaceDark, contentColor = TextPrimary),
-            shape = RoundedCornerShape(12.dp)
-        ) { Text(if (useFront) "🔄 Back camera" else "🔄 Front camera", fontSize = 13.sp) }
-
-        // চাইলে দ্রুত রেপ ম্যানুয়াল যোগ (ডেভ টেস্টের জন্য)
-        Button(
-            onClick = {
-                val cur = poseUpdate
-                if (cur != null) {
-                    poseUpdate = cur.copy(reps = cur.reps + 1)
-                }
-            },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).height(48.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = AccentAmber, contentColor = AccentText),
-            shape = RoundedCornerShape(12.dp)
-        ) { Text("+1 rep", fontWeight = FontWeight.Bold) }
-
-        cameraError?.let {
-            Text(it, color = Danger, fontSize = 12.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(80.dp))
-        }
+            shape = RoundedCornerShape(12.dp)) { Text(if (useBack) "🔄 Front" else "🔄 Back", fontSize = 13.sp) }
     }
 }

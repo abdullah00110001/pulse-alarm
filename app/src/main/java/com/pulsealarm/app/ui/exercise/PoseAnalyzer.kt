@@ -11,6 +11,7 @@ import com.pulsealarm.app.domain.pose.PoseFrame
 import com.pulsealarm.app.domain.pose.PoseLandmark
 import com.pulsealarm.app.domain.pose.PoseSmoother
 import com.pulsealarm.app.domain.rep.FormEvaluator
+import com.pulsealarm.app.domain.rep.FormState
 import com.pulsealarm.app.domain.rep.RepCounter
 
 class PoseAnalyzer(
@@ -23,7 +24,6 @@ class PoseAnalyzer(
             .setDetectorMode(PoseDetectorOptions.STREAM_MODE)
             .build()
     )
-
     private val smoother = PoseSmoother()
     private val counter = RepCounter(exercise)
     private val form = FormEvaluator()
@@ -38,15 +38,15 @@ class PoseAnalyzer(
                 if (frame != null) {
                     val smooth = smoother.smooth(frame)
                     val delta = counter.onFrame(smooth)
-                    form.onFrame(counter.lastFormOk)
+                    form.onFrame(counter.formState != FormState.BAD)
                     onUpdate(
                         PoseUpdate(
                             frame = smooth,
                             reps = counter.reps,
                             lastDelta = delta,
                             angle = counter.currentAngle,
-                            formOk = counter.lastFormOk,
-                            formMessage = counter.lastFormMessage,
+                            formState = counter.formState,
+                            formMessage = counter.formMessage,
                             formScore = form.score()
                         )
                     )
@@ -55,14 +55,9 @@ class PoseAnalyzer(
             .addOnCompleteListener { image.close() }
     }
 
-    fun close() {
-        detector.close()
-    }
-
     private fun toPoseFrame(pose: Pose, w: Int, h: Int): PoseFrame? {
         val points = pose.allPoseLandmarks
         if (points.size < 33) return null
-
         val landmarks = points.map { p ->
             val pos3D = runCatching { p.position3D }.getOrNull()
             val z = pos3D?.z ?: 0f
@@ -73,13 +68,7 @@ class PoseAnalyzer(
                 visibility = p.inFrameLikelihood
             )
         }
-
-        return PoseFrame(
-            landmarks = landmarks,
-            timestampMs = System.currentTimeMillis(),
-            imageWidth = w,
-            imageHeight = h
-        )
+        return PoseFrame(landmarks, System.currentTimeMillis(), w, h)
     }
 }
 
@@ -88,7 +77,7 @@ data class PoseUpdate(
     val reps: Int,
     val lastDelta: Int,
     val angle: Float,
-    val formOk: Boolean,
+    val formState: FormState,
     val formMessage: String?,
     val formScore: Int
 )
