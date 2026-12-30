@@ -30,15 +30,18 @@ fun AppNavHost(
 ) {
     val nav = rememberNavController()
 
-    NavHost(nav, startDestination = Routes.ONBOARDING) {
+    if (launchFromAlarm) {
         LaunchedEffect(nonce) {
-            if (launchFromAlarm) {
-                val target = if (startChallenge) Routes.getReady(alarmExercise, alarmReps, alarmName)
-                             else Routes.ringing(alarmExercise, alarmReps, alarmName)
-                nav.navigate(target) { launchSingleTop = true }
-            }
+            val target = if (startChallenge) Routes.getReady(alarmExercise, alarmReps, alarmName)
+                         else Routes.ringing(alarmExercise, alarmReps, alarmName)
+            nav.navigate(target) { launchSingleTop = true }
         }
-        composable(Routes.ONBOARDING) { OnboardingScreen(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
+    }
+
+    NavHost(nav, startDestination = Routes.ONBOARDING) {
+        composable(Routes.ONBOARDING) {
+            OnboardingScreen(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
+        }
         composable(Routes.HOME) {
             HomeScreen(
                 onNewAlarm = { nav.navigate(Routes.NEW_ALARM) },
@@ -50,11 +53,12 @@ fun AppNavHost(
         composable(Routes.NEW_ALARM) {
             NewAlarmScreen(
                 onSaved = { nav.popBackStack() },
-                onTestNow = { ex, reps, name -> nav.navigate(Routes.ringing(ex, reps, name)) } // ✅
+                onTestNow = { ex, reps, name -> nav.navigate(Routes.ringing(ex, reps, name)) }
             )
         }
         composable(Routes.PROGRESS) { ProgressScreen() }
         composable(Routes.SETTINGS) { SettingsScreen() }
+
         composable(Routes.RINGING, arguments = listOf(
             navArgument("exercise") { type = NavType.StringType },
             navArgument("reps") { type = NavType.IntType },
