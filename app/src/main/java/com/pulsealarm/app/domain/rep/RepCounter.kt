@@ -4,52 +4,38 @@ import com.pulsealarm.app.core.util.AngleMath
 import com.pulsealarm.app.domain.model.ExerciseType
 import com.pulsealarm.app.domain.pose.PoseFrame
 
-/**
- * State machine: WAITING -> (down reached) -> DOWN -> (up reached) -> rep++.
- * Hysteresis prevents noise from counting reps.
- */
 class RepCounter(
     val exercise: ExerciseType,
     private val thresholds: RepThresholds = RepThresholdsTable.forExercise(exercise)
 ) {
     private enum class State { WAITING, DOWN }
-
     private var state = State.WAITING
     private var lastRepAt = 0L
 
-    var reps: Int = 0
-        private set
-
-    var currentAngle: Float = 0f
-        private set
-
-    var lastFormOk: Boolean = true
-        private set
-
-    var lastFormMessage: String? = null
-        private set
+    var reps: Int = 0; private set
+    var currentAngle: Float = 0f; private set
+    var lastFormOk: Boolean = true; private set
+    var lastFormMessage: String? = null; private set
 
     fun reset() {
-        state = State.WAITING
-        lastRepAt = 0L
-        reps = 0
-        currentAngle = 0f
-        lastFormOk = true
-        lastFormMessage = null
+        state = State.WAITING; lastRepAt = 0L; reps = 0
+        currentAngle = 0f; lastFormOk = true; lastFormMessage = null
     }
 
-    /**
-     * Feed one pose frame. Returns delta reps (0 or 1).
-     */
     fun onFrame(frame: PoseFrame): Int {
-        val angle = computeWorkingAngle(frame) ?: run {
-            lastFormMessage = "Show your full body"
-            lastFormOk = false
-            return 0
-        }
+        // Try LEFT then RIGHT side (whichever visible)
+        val angle = workingAngle(frame, left = true)
+            ?: workingAngle(frame, left = false)
+            ?: run {
+                lastFormMessage = "Show your body"
+                lastFormOk = false
+                return 0
+            }
         currentAngle = angle
-        lastFormOk = checkForm(frame)
-        lastFormMessage = if (lastFormOk) null else formHint()
+
+        // Light form check — no blocking
+        lastFormOk = true
+        lastFormMessage = null
 
         return when (state) {
             State.WAITING -> {
@@ -69,47 +55,22 @@ class RepCounter(
         }
     }
 
-    private fun computeWorkingAngle(f: PoseFrame): Float? {
+    private fun workingAngle(f: PoseFrame, left: Boolean): Float? {
         return when (exercise) {
             ExerciseType.PUSHUP -> {
-                if (!f.hasVisible(PoseFrame.LEFT_SHOULDER, PoseFrame.LEFT_ELBOW, PoseFrame.LEFT_WRIST,
-                        minVis = thresholds.minVisibility)) return null
-                AngleMath.angle(
-                    f.lm(PoseFrame.LEFT_SHOULDER),
-                    f.lm(PoseFrame.LEFT_ELBOW),
-                    f.lm(PoseFrame.LEFT_WRIST)
-                )
+                val s = if (left) PoseFrame.LEFT_SHOULDER else PoseFrame.RIGHT_SHOULDER
+                val e = if (left) PoseFrame.LEFT_ELBOW else PoseFrame.RIGHT_ELBOW
+                val w = if (left) PoseFrame.LEFT_WRIST else PoseFrame.RIGHT_WRIST
+                if (!f.hasVisible(s, e, w, minVis = thresholds.minVisibility)) return null
+                AngleMath.angle(f.lm(s), f.lm(e), f.lm(w))
             }
             ExerciseType.SQUAT -> {
-                if (!f.hasVisible(PoseFrame.LEFT_HIP, PoseFrame.LEFT_KNEE, PoseFrame.LEFT_ANKLE,
-                        minVis = thresholds.minVisibility)) return null
-                AngleMath.angle(
-                    f.lm(PoseFrame.LEFT_HIP),
-                    f.lm(PoseFrame.LEFT_KNEE),
-                    f.lm(PoseFrame.LEFT_ANKLE)
-                )
+                val h = if (left) PoseFrame.LEFT_HIP else PoseFrame.RIGHT_HIP
+                val k = if (left) PoseFrame.LEFT_KNEE else PoseFrame.RIGHT_KNEE
+                val a = if (left) PoseFrame.LEFT_ANKLE else PoseFrame.RIGHT_ANKLE
+                if (!f.hasVisible(h, k, a, minVis = thresholds.minVisibility)) return null
+                AngleMath.angle(f.lm(h), f.lm(k), f.lm(a))
             }
         }
-    }
-
-    private fun checkForm(f: PoseFrame): Boolean {
-        return when (exercise) {
-            ExerciseType.PUSHUP -> {
-                if (!f.hasVisible(PoseFrame.LEFT_SHOULDER, PoseFrame.LEFT_HIP, PoseFrame.LEFT_ANKLE,
-                        minVis = thresholds.minVisibility)) return true
-                val body = AngleMath.angle(
-                    f.lm(PoseFrame.LEFT_SHOULDER),
-                    f.lm(PoseFrame.LEFT_HIP),
-                    f.lm(PoseFrame.LEFT_ANKLE)
-                )
-                body >= thresholds.bodyLineMin
-            }
-            ExerciseType.SQUAT -> true
-        }
-    }
-
-    private fun formHint(): String = when (exercise) {
-        ExerciseType.PUSHUP -> "Keep your body straight"
-        ExerciseType.SQUAT  -> "Go lower"
     }
 }

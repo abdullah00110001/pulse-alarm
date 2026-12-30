@@ -10,12 +10,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import com.pulsealarm.app.domain.pose.PoseFrame
 import com.pulsealarm.app.domain.pose.SkeletonStyle
 import com.pulsealarm.app.ui.theme.AccentAmber
-import com.pulsealarm.app.ui.theme.Danger
 
 @Composable
 fun SkeletonOverlay(frame: PoseFrame, formOk: Boolean, mirror: Boolean = true) {
-    val color = if (formOk) AccentAmber else Danger
-    val glow = color.copy(alpha = 0.25f)
+    val lineColor = AccentAmber              // সবসময় কমলা
+    val glow = lineColor.copy(alpha = 0.30f)
 
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
@@ -25,23 +24,24 @@ fun SkeletonOverlay(frame: PoseFrame, formOk: Boolean, mirror: Boolean = true) {
             val nx = if (mirror) 1f - lm.x else lm.x
             return Offset(nx * w, lm.y * h)
         }
-        // glow pass
+
+        // Glow lines
         SkeletonStyle.PAIRS.forEach { (a, b) ->
             if (frame.landmarks[a].visibility > 0.5f && frame.landmarks[b].visibility > 0.5f) {
-                drawLine(glow, pt(a), pt(b), strokeWidth = 18f, cap = StrokeCap.Round)
+                drawLine(glow, pt(a), pt(b), strokeWidth = 22f, cap = StrokeCap.Round)
             }
         }
-        // crisp pass
+        // Crisp lines
         SkeletonStyle.PAIRS.forEach { (a, b) ->
             if (frame.landmarks[a].visibility > 0.5f && frame.landmarks[b].visibility > 0.5f) {
-                drawLine(color, pt(a), pt(b), strokeWidth = 6f, cap = StrokeCap.Round)
+                drawLine(lineColor, pt(a), pt(b), strokeWidth = 7f, cap = StrokeCap.Round)
             }
         }
-        // filled joints
+        // Joints — white inner + amber outer
         frame.landmarks.forEachIndexed { i, lm ->
             if (lm.visibility > 0.5f) {
-                drawCircle(Color.White, radius = 10f, center = pt(i))
-                drawCircle(color, radius = 6f, center = pt(i))
+                drawCircle(Color.White, radius = 12f, center = pt(i))
+                drawCircle(lineColor, radius = 7f, center = pt(i))
             }
         }
     }
