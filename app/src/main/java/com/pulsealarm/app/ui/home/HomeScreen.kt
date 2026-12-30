@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
 fun HomeScreen(
     onNewAlarm: () -> Unit,
     onOpenProgress: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onTestChallenge: (String, Int, String) -> Unit = { _, _, _ -> }
 ) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as PulseAlarmApp
@@ -48,14 +49,22 @@ fun HomeScreen(
             Spacer(Modifier.height(24.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Alarms", color = CreamHeading, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                IconButton(onClick = onOpenProgress) {
-                    Text("📊", fontSize = 24.sp)
-                }
+                IconButton(onClick = onOpenProgress) { Text("📊", fontSize = 24.sp) }
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = TextPrimary)
                 }
             }
             Spacer(Modifier.height(16.dp))
+
+            // Test Challenge button
+            Button(
+                onClick = { onTestChallenge("PUSHUP", 10, "Test Challenge") },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AccentAmber, contentColor = AccentText)
+            ) { Text("Test Challenge (10 Push-ups)", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+            Spacer(Modifier.height(16.dp))
+
             if (alarms.isEmpty()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),

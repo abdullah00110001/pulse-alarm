@@ -35,65 +35,82 @@ class AlarmRingService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
+                val alarmId  = intent?.getLongExtra("alarmId", 0L) ?: 0L
                 val exercise = intent?.getStringExtra("exercise") ?: "PUSHUP"
-                val reps = intent?.getIntExtra("reps", 20) ?: 20
-                val name = intent?.getStringExtra("name") ?: "Alarm"
-                startForeground(notifId, buildNotification(name, reps, exercise))
+                val reps     = intent?.getIntExtra("reps", 20) ?: 20
+                val name     = intent?.getStringExtra("name") ?: "Alarm"
+
+                startForeground(notifId, buildNotification(alarmId, name, reps, exercise))
+
                 val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 sound.start(uri)
-                launchFullScreen(exercise, reps, name)
+
+                // Try to open Ringing screen over the lock screen
+                try {
+                    val fullIntent = Intent(this, MainActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_NO_USER_ACTION
+                        )
+                        putExtra("fromAlarm", true)
+                        putExtra("alarmId", alarmId)
+                        putExtra("exercise", exercise)
+                        putExtra("reps", reps)
+                        putExtra("name", name)
+                    }
+                    startActivity(fullIntent)
+                } catch (_: Exception) { /* fallback to notification tap */ }
             }
         }
         return START_STICKY
     }
 
-    private fun launchFullScreen(exercise: String, reps: Int, name: String) {
-        val fullIntent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    private fun buildNotification(alarmId: Long, name: String, reps: Int, exercise: String): Notification {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
             putExtra("fromAlarm", true)
+            putExtra("alarmId", alarmId)
             putExtra("exercise", exercise)
             putExtra("reps", reps)
             putExtra("name", name)
         }
         val pi = PendingIntent.getActivity(
-            this, 0, fullIntent,
+            this, 100, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notif = NotificationCompat.Builder(this, CHANNEL_ID)
+
+        // Action button to go directly to the challenge
+        val actionIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("fromAlarm", true)
+            putExtra("startChallenge", true)
+            putExtra("alarmId", alarmId)
+            putExtra("exercise", exercise)
+            putExtra("reps", reps)
+            putExtra("name", name)
+        }
+        val actionPi = PendingIntent.getActivity(
+            this, 200, actionIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_fg)
-            .setContentTitle("Wake up!")
-            .setContentText("$name — do $reps $exercise")
+            .setContentTitle("Wake up! — $name")
+            .setContentText("Do $reps ${if (exercise == "SQUAT") "SQUATS" else "PUSH-UPS"} to stop")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setFullScreenIntent(pi, true)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setContentIntent(pi)
-            .build()
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(notifId, notif)
-        startActivity(fullIntent)
-    }
-
-    private fun buildNotification(name: String, reps: Int, exercise: String): Notification {
-        val fullIntent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra("fromAlarm", true)
-            putExtra("exercise", exercise)
-            putExtra("reps", reps)
-            putExtra("name", name)
-        }
-        val pi = PendingIntent.getActivity(
-            this, 0, fullIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_fg)
-            .setContentTitle("Alarm — $name")
-            .setContentText("Do $reps $exercise to dismiss")
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setOngoing(true)
-            .setContentIntent(pi)
+            .addAction(0, "Start Challenge", actionPi)
             .build()
     }
 
@@ -105,6 +122,7 @@ class AlarmRingService : Service() {
             ).apply {
                 description = "Alarm ringing channel"
                 setBypassDnd(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(ch)

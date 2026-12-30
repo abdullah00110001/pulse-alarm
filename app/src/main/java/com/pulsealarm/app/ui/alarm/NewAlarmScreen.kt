@@ -1,6 +1,5 @@
 package com.pulsealarm.app.ui.alarm
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,18 +14,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.pulsealarm.app.PulseAlarmApp
 import com.pulsealarm.app.data.local.entity.AlarmEntity
 import com.pulsealarm.app.domain.alarm.AlarmScheduler
-import com.pulsealarm.app.service.AlarmRingService
 import com.pulsealarm.app.ui.theme.*
 import kotlinx.coroutines.launch
 
 private val DAY_LABELS = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 
 @Composable
-fun NewAlarmScreen(onSaved: () -> Unit) {
+fun NewAlarmScreen(
+    onSaved: () -> Unit,
+    onTestNow: (exercise: String, reps: Int, name: String) -> Unit = { _, _, _ -> }
+) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as PulseAlarmApp
     val repo = app.alarmRepository
@@ -40,11 +40,8 @@ fun NewAlarmScreen(onSaved: () -> Unit) {
     var daysMask by remember { mutableStateOf(0b1111111) }
 
     Column(
-        Modifier
-            .fillMaxSize()
-            .background(BgDark)
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp)
+        Modifier.fillMaxSize().background(BgDark)
+            .verticalScroll(rememberScrollState()).padding(24.dp)
     ) {
         Spacer(Modifier.height(24.dp))
         Text("New Alarm", color = CreamHeading, fontSize = 28.sp, fontWeight = FontWeight.Bold)
@@ -58,33 +55,20 @@ fun NewAlarmScreen(onSaved: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
 
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text("Alarm name") },
-            modifier = Modifier.fillMaxWidth()
-        )
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Alarm name") }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(16.dp))
 
         Text("Exercise", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val isPush = exercise == "PUSHUP"
-            Button(
-                onClick = { exercise = "PUSHUP" },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isPush) AccentAmber else SurfaceDark,
-                    contentColor = if (isPush) AccentText else TextPrimary
-                ),
-                shape = RoundedCornerShape(12.dp)
-            ) { Text("Push-ups") }
-            Button(
-                onClick = { exercise = "SQUAT" },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (!isPush) AccentAmber else SurfaceDark,
-                    contentColor = if (!isPush) AccentText else TextPrimary
-                ),
-                shape = RoundedCornerShape(12.dp)
-            ) { Text("Squats") }
+            Button(onClick = { exercise = "PUSHUP" }, colors = ButtonDefaults.buttonColors(
+                containerColor = if (isPush) AccentAmber else SurfaceDark,
+                contentColor = if (isPush) AccentText else TextPrimary
+            ), shape = RoundedCornerShape(12.dp)) { Text("Push-ups") }
+            Button(onClick = { exercise = "SQUAT" }, colors = ButtonDefaults.buttonColors(
+                containerColor = if (!isPush) AccentAmber else SurfaceDark,
+                contentColor = if (!isPush) AccentText else TextPrimary
+            ), shape = RoundedCornerShape(12.dp)) { Text("Squats") }
         }
         Spacer(Modifier.height(16.dp))
 
@@ -100,17 +84,8 @@ fun NewAlarmScreen(onSaved: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             DAY_LABELS.forEachIndexed { i, label ->
                 val on = (daysMask and (1 shl i)) != 0
-                Box(
-                    Modifier
-                        .size(42.dp)
-                        .background(if (on) AccentAmber else SurfaceDark, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TextButton(
-                        onClick = { daysMask = daysMask xor (1 shl i) },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(42.dp)
-                    ) {
+                Box(Modifier.size(42.dp).background(if (on) AccentAmber else SurfaceDark, CircleShape), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { daysMask = daysMask xor (1 shl i) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(42.dp)) {
                         Text(label, color = if (on) AccentText else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -120,27 +95,14 @@ fun NewAlarmScreen(onSaved: () -> Unit) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(
-                onClick = {
-                    val svc = Intent(ctx, AlarmRingService::class.java).apply {
-                        action = AlarmRingService.ACTION_START
-                        putExtra("alarmId", 0L)
-                        putExtra("exercise", exercise)
-                        putExtra("reps", reps)
-                        putExtra("name", name)
-                    }
-                    ContextCompat.startForegroundService(ctx, svc)
-                },
+                onClick = { onTestNow(exercise, reps, name) }, // ✅ সরাসরি Ringing পেজে
                 modifier = Modifier.weight(1f)
             ) { Text("Test Now") }
 
             Button(
                 onClick = {
                     scope.launch {
-                        val entity = AlarmEntity(
-                            hour = hour, minute = minute, name = name,
-                            exerciseType = exercise, requiredReps = reps,
-                            repeatDaysMask = daysMask, enabled = true
-                        )
+                        val entity = AlarmEntity(hour = hour, minute = minute, name = name, exerciseType = exercise, requiredReps = reps, repeatDaysMask = daysMask, enabled = true)
                         val id = repo.save(entity)
                         AlarmScheduler.schedule(ctx, entity.copy(id = id))
                         onSaved()

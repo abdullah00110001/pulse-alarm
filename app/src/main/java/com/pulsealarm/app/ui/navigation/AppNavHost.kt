@@ -21,28 +21,40 @@ import com.pulsealarm.app.ui.success.SuccessScreen
 @Composable
 fun AppNavHost(
     launchFromAlarm: Boolean = false,
+    startChallenge: Boolean = false,
+    alarmId: Long = 0L,
     alarmExercise: String = "PUSHUP",
     alarmReps: Int = 20,
-    alarmName: String = "Alarm"
+    alarmName: String = "Alarm",
+    nonce: Long = 0L
 ) {
     val nav = rememberNavController()
-    val start = if (launchFromAlarm) Routes.ringing(alarmExercise, alarmReps, alarmName) else Routes.ONBOARDING
 
-    NavHost(nav, startDestination = start) {
-        composable(Routes.ONBOARDING) {
-            OnboardingScreen(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
+    NavHost(nav, startDestination = Routes.ONBOARDING) {
+        LaunchedEffect(nonce) {
+            if (launchFromAlarm) {
+                val target = if (startChallenge) Routes.getReady(alarmExercise, alarmReps, alarmName)
+                             else Routes.ringing(alarmExercise, alarmReps, alarmName)
+                nav.navigate(target) { launchSingleTop = true }
+            }
         }
+        composable(Routes.ONBOARDING) { OnboardingScreen(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
         composable(Routes.HOME) {
             HomeScreen(
                 onNewAlarm = { nav.navigate(Routes.NEW_ALARM) },
                 onOpenProgress = { nav.navigate(Routes.PROGRESS) },
-                onOpenSettings = { nav.navigate(Routes.SETTINGS) }
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onTestChallenge = { ex, reps, name -> nav.navigate(Routes.ringing(ex, reps, name)) }
             )
         }
-        composable(Routes.NEW_ALARM) { NewAlarmScreen(onSaved = { nav.popBackStack() }) }
+        composable(Routes.NEW_ALARM) {
+            NewAlarmScreen(
+                onSaved = { nav.popBackStack() },
+                onTestNow = { ex, reps, name -> nav.navigate(Routes.ringing(ex, reps, name)) } // ✅
+            )
+        }
         composable(Routes.PROGRESS) { ProgressScreen() }
         composable(Routes.SETTINGS) { SettingsScreen() }
-
         composable(Routes.RINGING, arguments = listOf(
             navArgument("exercise") { type = NavType.StringType },
             navArgument("reps") { type = NavType.IntType },
@@ -79,10 +91,10 @@ fun AppNavHost(
             val startMs = androidx.compose.runtime.remember { System.currentTimeMillis() }
             ExerciseScreen(
                 exercise = if (ex == "SQUAT") ExerciseType.SQUAT else ExerciseType.PUSHUP,
-                requiredReps = reps, alarmId = 0L,
+                requiredReps = reps, alarmId = alarmId,
                 onComplete = { doneReps, score ->
                     val sec = ((System.currentTimeMillis() - startMs) / 1000).toInt()
-                    nav.navigate(Routes.success(doneReps, sec, score, 0L)) { popUpTo(Routes.EXERCISE) { inclusive = true } }
+                    nav.navigate(Routes.success(doneReps, sec, score, alarmId)) { popUpTo(Routes.EXERCISE) { inclusive = true } }
                 }
             )
         }
